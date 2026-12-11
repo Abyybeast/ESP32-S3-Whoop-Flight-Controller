@@ -1,0 +1,26 @@
+# KiCad: cache, state lokal, kunci, autosave
+# (drone_fc-backups/ dan file *.sebelum-* sengaja ikut disimpan sebagai riwayat board)
+fp-info-cache
+*.kicad_prl
+*.lck
+~*.lck
+_autosave-*
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+
+# Simulator: sertifikat self-signed + IP LAN (kunci privat; dibuat ulang otomatis oleh serve_field.py)
+sim/field/cert/
+
+# Pengaturan lokal Claude Code
+.claude/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store
