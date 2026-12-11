@@ -1,13 +1,13 @@
-# Sumber acuan ESP-Drone
+# ESP-Drone reference sources
 
 - Repo: https://github.com/espressif/esp-drone
-- Commit: `9d5a4f85199ea056f40472b2248e10dcb6988b5c` (master, push 2026-10-26)
-- Diunduh: 2026-11-29 dari raw.githubusercontent.com
-- python-control terpasang: 0.10.2
+- Commit: `9d5a4f85199ea056f40472b2248e10dcb6988b5c` (master, pushed 2026-10-26)
+- Downloaded: 2026-11-29 from raw.githubusercontent.com
+- python-control installed: 0.10.2
 
-File ini hanya acuan baca. Terjemahan Python ada di `sim/firmware/`.
+These files are reading references only. The Python translation is in `sim/firmware/`.
 
-| File | Path di repo |
+| File | Path in the repo |
 |---|---|
 | `attitude_pid_controller.c` | `components/core/crazyflie/modules/src/attitude_pid_controller.c` |
 | `commander.c` | `components/core/crazyflie/modules/src/commander.c` |
@@ -33,23 +33,23 @@ File ini hanya acuan baca. Terjemahan Python ada di `sim/firmware/`.
 | `sensfusion6.h` | `components/core/crazyflie/modules/interface/sensfusion6.h` |
 | `stabilizer_types.h` | `components/core/crazyflie/modules/interface/stabilizer_types.h` |
 
-## Catatan
+## Notes
 
-- `position_controller_pid.c` **tidak** diterjemahkan: di mode sudut (aplikasi HP, x/y/z disable) `actuatorThrust = setpoint.thrust`.
+- `position_controller_pid.c` is **not** translated: in angle mode (phone app, x/y/z disabled) `actuatorThrust = setpoint.thrust`.
 
-## Catatan placeholder motor (Task 4)
+## Motor placeholder note (Task 4)
 
-Dengan parameter placeholder (`params.py`): dorong maksimum per motor 11.3 g pada 3.7 V (54 775 rpm, 0.76 A) dan 14.0 g pada 4.2 V (60 960 rpm, 0.93 A). Total ~45 g pada 3.7 V untuk drone ~31.9 g, jadi rasio dorong/berat ~1.4. Angka ini hanya perkiraan; ganti dengan hasil timbangan lewat `fit_motor.py`.
+With the placeholder parameters (`params.py`): maximum thrust per motor 11.3 g at 3.7 V (54 775 rpm, 0.76 A) and 14.0 g at 4.2 V (60 960 rpm, 0.93 A). Total ~45 g at 3.7 V for a ~31.9 g drone, so a thrust-to-weight ratio of ~1.4. These numbers are estimates only; replace them with scale measurements through `fit_motor.py`.
 
-## File tambahan (review akhir)
+## Additional files (final review)
 
-| File | Path di repo |
+| File | Path in the repo |
 |---|---|
 | `pm_esplane.c` | `components/core/crazyflie/hal/src/pm_esplane.c` |
 | `pm_esplane.h` | `components/core/crazyflie/hal/interface/pm_esplane.h` |
 | `adc_esp32.c` | `components/drivers/general/adc/adc_esp32.c` |
 | `commander.h` | `components/core/crazyflie/modules/interface/commander.h` |
 
-Tambahan (review akhir, 2026-11-29): tiga file pertama di atas diunduh dari commit yang sama untuk meniru cara firmware membaca tegangan baterai: `pmTask` mengambil satu bacaan ADC (rata-rata multisampel sesaat) setiap 100 ms (`vTaskDelay(M2T(100))`) lalu menahannya; `pmGetBatteryVoltage()` mengembalikan nilai tahanan itu. Diterjemahkan di `sim/firmware/pm.py`.
+Added (final review, 2026-11-29): the first three files above were downloaded from the same commit to mimic how the firmware reads the battery voltage: `pmTask` takes one ADC reading (an instantaneous multisample average) every 100 ms (`vTaskDelay(M2T(100))`) and holds it; `pmGetBatteryVoltage()` returns that held value. Translated in `sim/firmware/pm.py`.
 
-`commander.h` (simulator terbang, 2026-11-29): nilai `COMMANDER_WDT_TIMEOUT_STABILIZE` = M2T(500) dan `..._SHUTDOWN` = M2T(2000) untuk watchdog di `sim/firmware/commander.py` (terjemahan `commander.c` baris 73–135).
+`commander.h` (flight simulator, 2026-11-29): the values `COMMANDER_WDT_TIMEOUT_STABILIZE` = M2T(500) and `..._SHUTDOWN` = M2T(2000) for the watchdog in `sim/firmware/commander.py` (translation of `commander.c` lines 73–135).

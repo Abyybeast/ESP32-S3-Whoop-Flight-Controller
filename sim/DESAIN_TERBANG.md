@@ -1,286 +1,284 @@
-# Desain: simulator terbang interaktif (3D, real-time)
+# Design: interactive flight simulator (3D, real time)
 
-Status: **disetujui pengguna** (2026-11-29).
-Membangun di atas `sim/` (lihat `sim/DESAIN.md`); pendekatan **A** dipilih pengguna.
+Status: **approved by the user** (2026-11-29).
+Builds on `sim/` (see `sim/DESAIN.md`); approach **A** was chosen by the user.
 
-## 1. Maksud dan alasan
+## 1. Purpose and reasons
 
-Pengguna ingin **tiga hal sekaligus** dari satu simulator:
+The user wants **three things at once** from one simulator:
 
-1. **Latihan menerbangkan** drone ini sebelum drone fisiknya jadi.
-2. **Melihat fisikanya bekerja** secara jelas: dorong motor, angin, sudut, baterai, dan apa yang
-   dilihat firmware.
-3. **Demo atau presentasi** yang bisa diputar ulang dan dibagikan.
+1. **Practice flying** this drone before the physical drone exists.
+2. **See the physics at work** clearly: motor thrust, wind, attitude, battery, and what the firmware
+   sees.
+3. **A demo or presentation** that can be replayed and shared.
 
-Nilainya datang dari hal yang sama seperti `sim/`: yang diterbangkan adalah **drone ini dengan
-firmware ESP-Drone yang sama** (fisika, model MPU-6050, dan terjemahan firmware yang sudah teruji
-114 tes). Simulator ini menambahkan tampilan 3D, kendali langsung, dan rekaman. Tidak ada fisika
-baru.
+Its value comes from the same thing as `sim/`: what you fly is **this drone with the same ESP-Drone
+firmware** (the physics, the MPU-6050 model and the firmware translation already covered by 114
+tests). This simulator adds a 3D view, live control and recording. There is no new physics.
 
-## 2. Tujuan
+## 2. Goals
 
-- **Terbang real-time (1:1)**, dengan gerak lambat 0.25×/0.5× dan jeda.
-- **Kendali seperti aplikasi ESP-Drone:** mode sudut (roll/pitch = sudut, yaw = kecepatan, thrust
-  manual), dikirim ke firmware lewat `CommanderRpyt` yang sama.
-  - Sumber masukan: keyboard, gamepad (Gamepad API browser), dan **HP** (halaman sentuh dua
-    joystick, dibuka lewat WiFi rumah).
-- **Watchdog commander seperti firmware:** setelah 500 ms tanpa masukan drone diratakan, setelah
-  2000 ms motor mati, lalu thrust terkunci lagi sampai ada thrust 0.
-- **Tampilan 3D:**
-  - Drone dari STL asli (frame, tray, dudukan kamera) plus bentuk sederhana untuk FC, motor,
-    prop yang berputar menurut kecepatan rotor, baterai, dan kamera.
-  - Ruangan dalam (indoor) dengan lantai grid, dinding, dan beberapa gerbang latihan.
-  - Kamera: ikut drone (chase), tetap, atau orbit bebas, plus jendela FPV dari posisi dan tilt
-    kamera asli.
-- **Visual fisika:**
-  - Panah dorong tiap motor (panjang sebanding dorong, warna menurut arah putar).
-  - Panah angin.
-  - "Drone hantu" tembus pandang yang menunjukkan sudut **estimasi firmware** dibanding sudut
-    sebenarnya, supaya drift Mahony terlihat.
-  - HUD: tegangan baterai (sebenarnya dan yang dilihat firmware), arus, duty per motor, T/W saat
-    ini, sisa kendali, dan mode.
-  - Grafik berjalan: roll/pitch sebenarnya vs estimasi, dan duty motor.
-- **Pemicu fisika saat terbang:**
-  - Hembusan (pilih arah), benturan, dan angin konstan/turbulensi.
-  - Satu motor lemah.
-  - Remap IMU bawaan firmware (drone langsung tidak stabil).
-  - Kompensasi baterai nyala/mati, dan baterai menurun vs tegangan tetap.
-  - Pilihan motor: dorong diskalakan ke T/W 2.0 atau motor placeholder asli.
-  - Bantuan ketinggian. Ini **alat latihan, bukan firmware**, dan diberi label jelas.
-- **Tabrakan:** menyentuh dinding/gerbang/plafon atau terbalik dianggap jatuh. Motor dimatikan,
-  drone jatuh ke lantai, lalu ada tombol reset.
-- **Rekam dan replay:**
-  - Setiap penerbangan bisa direkam.
-  - Rekaman bisa diekspor jadi **satu file HTML mandiri** tanpa Python dan tanpa internet, dengan
-    timeline, gerak lambat, kamera bebas, dan overlay yang sama.
-- **Demo siap putar:** lepas landas, hover, langkah roll 20°, hembusan, dan IMU salah. Semuanya
-  dijalankan oleh mesin yang sama (lebih cepat dari real-time), lalu ditonton sebagai replay dan
-  bisa diekspor.
+- **Real-time flight (1:1)**, with 0.25×/0.5× slow motion and pause.
+- **Controls like the ESP-Drone app:** angle mode (roll/pitch = angle, yaw = rate, manual thrust), sent
+  to the firmware through the same `CommanderRpyt`.
+  - Input sources: keyboard, gamepad (browser Gamepad API), and a **phone** (a touch page with two
+    joysticks, opened over the home WiFi).
+- **Commander watchdog like the firmware:** after 500 ms without input the drone is levelled, after
+  2000 ms the motors stop, and the thrust stays locked until a thrust of 0 arrives.
+- **3D view:**
+  - The drone from the real STLs (frame, tray, camera mount) plus simple shapes for the FC, the motors,
+    props spinning with the rotor speed, the battery and the camera.
+  - An indoor room with a grid floor, walls and a few practice gates.
+  - Cameras: follow the drone (chase), fixed, or free orbit, plus an FPV window from the real camera's
+    position and tilt.
+- **Physics visuals:**
+  - A thrust arrow per motor (length proportional to thrust, colour by spin direction).
+  - A wind arrow.
+  - A transparent "ghost drone" showing the **firmware's estimated** attitude against the true one, so
+    Mahony drift is visible.
+  - HUD: battery voltage (true and as the firmware sees it), current, duty per motor, current T/W,
+    control margin, and mode.
+  - Scrolling plots: true vs estimated roll/pitch, and motor duty.
+- **Physics triggers during flight:**
+  - Gust (choose the direction), knock, and constant wind/turbulence.
+  - One weak motor.
+  - The firmware's stock IMU remap (the drone goes unstable at once).
+  - Battery compensation on/off, and a draining battery vs a fixed voltage.
+  - Motor choice: thrust scaled to T/W 2.0, or the original placeholder motor.
+  - Altitude assist. This is a **training aid, not firmware**, and is clearly labelled.
+- **Collisions:** touching a wall, gate or the ceiling, or flipping over, counts as a crash. The motors
+  stop, the drone falls to the floor, and a reset button appears.
+- **Record and replay:**
+  - Every flight can be recorded.
+  - A recording can be exported as **one standalone HTML file** with no Python and no internet, with a
+    timeline, slow motion, a free camera and the same overlays.
+- **Ready-to-play demos:** take-off, hover, 20° roll step, gust, and wrong IMU. They are all run by the
+  same engine (faster than real time), then watched as a replay and exportable.
 
-## 3. Bukan tujuan
+## 3. Non-goals
 
-- Mengubah fisika, firmware, atau ambang di `sim/`.
-- Video FPV realistis (derau analog, distorsi lensa). Tampilan FPV cukup render 3D biasa dengan FOV
-  kamera.
-- Multipemain, VR, suara, atau server yang bisa diakses dari internet.
-- Tuning PID otomatis.
-- Menggantikan simulator FPV komersial untuk latihan akrobatik.
+- Changing the physics, the firmware or the thresholds in `sim/`.
+- Realistic FPV video (analog noise, lens distortion). The FPV view is a plain 3D render with the
+  camera's FOV.
+- Multiplayer, VR, sound, or a server reachable from the internet.
+- Automatic PID tuning.
+- Replacing commercial FPV simulators for acrobatic practice.
 
-## 4. Anti-tujuan
+## 4. Anti-goals
 
-- **Fisika atau firmware disalin ke JavaScript.** Browser hanya menggambar dan mengirim masukan.
-  Replay hanya memutar state yang terekam; tidak ada fisika di JS.
-- **Terasa mulus tapi bukan drone yang lulus cek.** Semua langkah simulasi lewat jalur yang sama
-  dengan `run_checks.py`.
-- **Menyembunyikan placeholder.** HUD selalu menampilkan apakah motor diskalakan (×1.87, T/W 2.0)
-  atau placeholder asli, dan bahwa bantuan ketinggian bukan firmware.
-- **Merusak `sim/`.** Ke-114 tes tetap hijau, dan `run_checks.py` memberi hasil yang sama.
+- **Physics or firmware copied into JavaScript.** The browser only draws and sends input. Replay only
+  plays recorded state; there is no physics in JS.
+- **Feeling smooth but not being the drone that passed the checks.** Every simulation step goes through
+  the same path as `run_checks.py`.
+- **Hiding placeholders.** The HUD always shows whether the motors are scaled (×1.87, T/W 2.0) or the
+  original placeholder, and that altitude assist is not firmware.
+- **Breaking `sim/`.** All 114 tests stay green, and `run_checks.py` gives the same results.
 
-## 5. Batasan
+## 5. Constraints
 
 - Windows 11, Anaconda Python 3.11 (`D:\Anaconda\python.exe`).
-- **tornado 6.3.3 sudah terpasang** (server HTTP dan WebSocket), jadi tidak perlu `pip install`.
-- Node 24 sudah ada. Dipakai hanya untuk tes unit fungsi JS murni (`node --test`), bukan untuk
+- **tornado 6.3.3 is installed** (HTTP and WebSocket server), so no `pip install` is needed.
+- Node 24 is present. It is used only for unit tests of pure JS functions (`node --test`), not for a
   build.
-- **three.js diunduh sekali** (versi dipatok, dari cdnjs atau jsDelivr; sekitar 1–2 MB termasuk
-  `STLLoader` dan `OrbitControls`) ke `sim/live/static/vendor/`. Dengan begitu viewer tetap jalan
-  tanpa internet, juga dari HP lewat LAN. **Unduhan ini perlu persetujuan pengguna** (termasuk
-  dalam persetujuan desain ini).
-- File `commander.h` ESP-Drone (nilai `COMMANDER_WDT_TIMEOUT_*`) diambil dari commit `9d5a4f8` yang
-  sama dan dicatat di `ref/esp-drone/SUMBER.md`, seperti aturan di `DESAIN.md`.
-- **Akses dari HP:** server mendengarkan di LAN (port bawaan 8765). Windows Firewall akan
-  menanyakan izin saat pertama kali, dan **pengguna sendiri yang harus menyetujui**. Tanpa izin
-  itu, akses dari PC (localhost) tetap jalan.
-- **Anggaran waktu:**
-  - Satu tik simulasi sekitar 0.35 ms per 1 ms waktu nyata, jadi ada ruang sekitar 3× untuk
-    real-time.
-  - Simulasi berjalan di thread sendiri dengan jadwal `perf_counter`, dalam paket 4 ms.
-  - State dikirim ke browser 60 kali per detik.
-- **Bahasa:** UI, komentar, dan dokumen dalam bahasa Indonesia.
+- **three.js is downloaded once** (pinned version, from cdnjs or jsDelivr; about 1–2 MB including
+  `STLLoader` and `OrbitControls`) into `sim/live/static/vendor/`. That way the viewer works without
+  internet, also from a phone over the LAN. **This download needs the user's approval** (included in
+  the approval of this design).
+- ESP-Drone's `commander.h` (the `COMMANDER_WDT_TIMEOUT_*` values) is taken from the same commit
+  `9d5a4f8` and recorded in `ref/esp-drone/SUMBER.md`, per the rule in `DESAIN.md`.
+- **Phone access:** the server listens on the LAN (default port 8765). Windows Firewall asks for
+  permission the first time, and **the user must approve it themselves**. Without it, access from the PC
+  (localhost) still works.
+- **Time budget:**
+  - One simulation tick takes about 0.35 ms per 1 ms of real time, so there is about 3× headroom for
+    real time.
+  - The simulation runs in its own thread on a `perf_counter` schedule, in 4 ms batches.
+  - State is sent to the browser 60 times per second.
+- **Language:** UI, comments and documents in Indonesian (at the time; the UI is in English and the
+  repository's documents are now in English).
 
-## 6. Pendekatan yang dipertimbangkan
+## 6. Approaches considered
 
-| | Pendekatan | Kelebihan | Kekurangan |
+| | Approach | Pros | Cons |
 |---|---|---|---|
-| **A (dipilih)** | Mesin `sim/` Python real-time + viewer three.js di browser lewat WebSocket; replay diekspor jadi HTML mandiri | Satu sumber fisika/firmware yang sudah teruji; tampilan bagus; gamepad dan HP lewat browser; tanpa instalasi baru (tornado sudah ada) | Hanya jalan saat PC dan server menyala; jitter timer Windows harus diatasi (paket tik + jam `perf_counter`) |
-| B | Fisika + firmware diterjemahkan ke JS, semuanya di browser | Satu file, mulus, mudah dibagikan | Salinan kedua yang bisa berbeda diam-diam dari versi teruji; pekerjaan paling besar |
-| C | Jendela 3D desktop Python (pygame/PyVista) | Semua Python | Perlu instalasi; tampilan dan dukungan gamepad/HP lebih lemah; sulit dibagikan |
+| **A (chosen)** | Real-time Python `sim/` engine + three.js viewer in the browser over WebSocket; replays exported as standalone HTML | One tested source of physics/firmware; good visuals; gamepad and phone through the browser; no new installs (tornado is there) | Only works while the PC and server are on; Windows timer jitter must be handled (tick batches + `perf_counter` clock) |
+| B | Physics + firmware translated to JS, all in the browser | One file, smooth, easy to share | A second copy that can silently drift from the tested version; the most work |
+| C | Python desktop 3D window (pygame/PyVista) | All Python | Needs installs; weaker visuals and gamepad/phone support; hard to share |
 
-## 7. Desain
+## 7. Design
 
-### 7.1 Arsitektur
+### 7.1 Architecture
 
 ```
-browser (PC atau HP)                     server Python (sim/live/server.py, tornado)
-  viewer.html  --WebSocket /ws-->  masukan (stick, pemicu, setelan)
-               <--state 60 Hz---  thread simulasi 1 kHz: SimSession (sim/simulate.py)
+browser (PC or phone)                    Python server (sim/live/server.py, tornado)
+  viewer.html  --WebSocket /ws-->  input (sticks, triggers, settings)
+               <--state 60 Hz---  1 kHz simulation thread: SimSession (sim/simulate.py)
   hp.html      --WebSocket /ws-->      IMU -> Firmware (ESP-Drone) -> Plant
-  replay.html  (mandiri, tanpa server)   + perekam -> sim/live/rekaman/*.json -> ekspor HTML
+  replay.html  (standalone, no server)   + recorder -> sim/live/rekaman/*.json -> HTML export
 ```
 
-- **`SimSession`** (baru di `simulate.py`): `build` + prarol + `step(cmd, inject, events)` per tik.
-  Hasilnya state satu tik (posisi, kuaternion, sudut sebenarnya dan estimasi, ω rotor, dorong,
-  duty, v_bus sebenarnya dan firmware, arus baterai, angin, status jatuh).
-  - `run()` yang lama ditulis ulang di atas `SimSession`, dan **harus memberi hasil identik**
-    (diuji).
-  - **Prarol kalibrasi 1.5 s** (drone diam di lantai, perintah thrust 0) dijalankan setiap sesi
-    dimulai dan setiap reset, sama seperti `run()`. Waktunya sekitar 0.5 s di jam dinding; HUD
-    menampilkan "kalibrasi gyro…".
+- **`SimSession`** (new in `simulate.py`): `build` + pre-roll + `step(cmd, inject, events)` per tick.
+  Its result is one tick's state (position, quaternion, true and estimated attitude, rotor ω, thrust,
+  duty, true and firmware v_bus, battery current, wind, crash status).
+  - The old `run()` is rewritten on top of `SimSession`, and **must give identical results** (tested).
+  - **A 1.5 s calibration pre-roll** (drone at rest on the floor, thrust command 0) runs at the start of
+    every session and every reset, the same as `run()`. It takes about 0.5 s of wall clock; the HUD
+    shows "kalibrasi gyro…" (gyro calibration).
 - **Server:**
-  - HTTP untuk file statis, STL dari `3d/stl/`, dan endpoint ekspor replay.
-  - WebSocket untuk masukan dan state.
-  - Satu simulasi aktif. Banyak klien boleh menonton, dan masukan terakhir yang menang.
-  - Sumber masukan aktif ditampilkan di HUD.
-- **Protokol JSON:**
-  - Klien → server:
-    - `input` (roll, pitch, yaw, throttle dalam −1..1/0..1, sumber)
-    - `event` (`hembusan` + arah, `benturan` + sumbu, `reset`)
-    - `setelan` (angin, turbulensi, motor lemah, remap, kompensasi, mode baterai, skala motor,
-      bantuan ketinggian, kecepatan, jeda)
-    - `rekam` (mulai/berhenti)
-    - `demo` (nama)
-  - Server → klien: `init` (geometri, posisi motor, pose kamera, banner placeholder), `state`
-    (60 Hz), dan `pesan` (jatuh, watchdog, rekaman tersimpan).
+  - HTTP for static files, the STLs from `3d/stl/`, and the replay export endpoint.
+  - WebSocket for input and state.
+  - One active simulation. Many clients may watch, and the last input wins.
+  - The active input source is shown on the HUD.
+- **JSON protocol:**
+  - Client → server:
+    - `input` (roll, pitch, yaw, throttle in −1..1/0..1, source)
+    - `event` (`hembusan` (gust) + direction, `benturan` (knock) + axis, `reset`)
+    - `setelan` (settings: wind, turbulence, weak motor, remap, compensation, battery mode, motor scale,
+      altitude assist, speed, pause)
+    - `rekam` (record: start/stop)
+    - `demo` (name)
+  - Server → client: `init` (geometry, motor positions, camera pose, placeholder banner), `state`
+    (60 Hz), and `pesan` (messages: crash, watchdog, recording saved).
 
-### 7.2 Kendali (masukan → perintah firmware)
+### 7.2 Controls (input → firmware command)
 
-- **Pemetaan** seperti aplikasi:
-  - Stick kanan → roll/pitch sudut (maks `MAX_SUDUT` = 30°).
-  - Stick kiri horizontal → yaw rate (maks 200°/s).
-  - Stick kiri vertikal → thrust 0..60000 (linear, tidak kembali ke tengah).
-  - Expo bisa diatur.
-  - Angka maksimum ini usulan (mirip klien Crazyflie), bisa diubah, dan diberi tanda di HUD.
-- **Tanda wajib diuji** (simulasi, bukan asumsi):
-  - Stick maju → drone bergerak ke depan badan.
-  - Stick kanan → bergerak ke kanan.
-  - Yaw kanan → berputar searah jarum jam dilihat dari atas.
+- **Mapping** like the app:
+  - Right stick → roll/pitch angle (max `MAX_SUDUT` = 30°).
+  - Left stick horizontal → yaw rate (max 200°/s).
+  - Left stick vertical → thrust 0..60000 (linear, does not spring back to centre).
+  - Adjustable expo.
+  - These maxima are proposals (similar to the Crazyflie client), changeable, and flagged on the HUD.
+- **Signs must be tested** (by simulation, not assumed):
+  - Stick forward → the drone moves toward the body's front.
+  - Stick right → moves right.
+  - Yaw right → turns clockwise seen from above.
 
-  Konvensi firmware: pitch + = hidung naik, dan yaw aplikasi dibalik oleh commander. Pemetaan tanda
-  ditentukan dari tes ini.
-- **Keyboard:** W/S/A/D untuk pitch/roll, ←/→ untuk yaw, ↑/↓ untuk throttle naik/turun bertahap,
-  spasi untuk thrust 0 (juga membuka kunci thrust), R untuk reset.
-- **Gamepad:** mode 2, dengan deadzone.
-- **HP (`/hp`):** dua joystick sentuh seperti aplikasi ESP-Drone (kiri throttle/yaw, kanan
-  roll/pitch). Halaman HP mengirim masukan; tampilan 3D di HP opsional.
-- **Paket dan watchdog:**
-  - Klien mengirim masukan sekitar 50 Hz selama aktif. Firmware hanya menerima **paket saat ada
-    masukan baru**, seperti paket UDP aplikasi.
-  - Di antara paket, firmware memakai setpoint terakhir dan menjalankan aturan
-    `commanderGetSetpoint`:
-    - lewat `COMMANDER_WDT_TIMEOUT_STABILIZE`: diratakan, dan prioritas menjadi disable, sehingga
-      paket berikutnya mengunci thrust (`crtpCommanderRpytDecodeSetpoint`);
-    - lewat `COMMANDER_WDT_TIMEOUT_SHUTDOWN`: setpoint nol.
-  - Nilai timeout dibaca dari `commander.h`; kalau tidak ada, 500/2000 ms.
-  - **Waktu watchdog dihitung dalam tik simulasi**, bukan jam dinding, supaya gerak lambat dan jeda
-    tidak memicunya.
-  - Jalur `run()`/`run_checks.py` tetap mengirim paket setiap tik, jadi perilakunya tidak berubah
-    (diuji lewat kesamaan hasil).
+  Firmware convention: pitch + = nose up, and the app's yaw is inverted by the commander. The sign
+  mapping is set from these tests.
+- **Keyboard:** W/S/A/D for pitch/roll, ←/→ for yaw, ↑/↓ for throttle up/down in steps, Space for
+  thrust 0 (also releases the thrust lock), R for reset.
+- **Gamepad:** mode 2, with a deadzone.
+- **Phone (`/hp`):** two touch joysticks like the ESP-Drone app (left throttle/yaw, right roll/pitch).
+  The phone page sends input; a 3D view on the phone is optional.
+- **Packets and watchdog:**
+  - The client sends input at about 50 Hz while active. The firmware only receives **a packet when
+    there is new input**, like the app's UDP packets.
+  - Between packets the firmware uses the last setpoint and runs the `commanderGetSetpoint` rules:
+    - past `COMMANDER_WDT_TIMEOUT_STABILIZE`: levelled, and the priority becomes disable, so the next
+      packet locks the thrust (`crtpCommanderRpytDecodeSetpoint`);
+    - past `COMMANDER_WDT_TIMEOUT_SHUTDOWN`: zero setpoint.
+  - The timeout values are read from `commander.h`; if absent, 500/2000 ms.
+  - **Watchdog time is counted in simulation ticks**, not wall clock, so slow motion and pause do not
+    trigger it.
+  - The `run()`/`run_checks.py` path keeps sending a packet every tick, so its behaviour does not change
+    (tested through identical results).
 
-### 7.3 Dunia dan tabrakan
+### 7.3 World and collisions
 
-- **Ruangan** 6 × 6 × 3 m, lantai z = 0, dan 3 gerbang 0.6 × 0.6 m dengan tiang. Drone mulai diam
-  di tengah lantai, di tanah, dengan motor mati.
-- **Tabrakan:** bola pembungkus drone (radius sekitar 0.06 m, dari frame 82 mm) dicek terhadap
-  dinding, plafon, dan tiang/palang gerbang. Kontak dianggap jatuh (motor dimatikan lewat thrust
-  0), drone dibiarkan jatuh ke lantai memakai tanah plant yang sudah ada, lalu reset. Terbalik
-  > 120° juga dianggap jatuh, mengikuti batas divergensi `simulate.py`.
-- **Melewati gerbang** dihitung dan ditampilkan sebagai skor latihan.
+- **Room** 6 × 6 × 3 m, floor z = 0, and 3 gates of 0.6 × 0.6 m with posts. The drone starts at rest
+  in the middle of the floor, on the ground, motors off.
+- **Collisions:** the drone's bounding sphere (radius about 0.06 m, from the 82 mm frame) is checked
+  against the walls, the ceiling, and the gate posts/bars. Contact counts as a crash (motors stopped
+  through thrust 0), the drone is left to fall to the floor using the plant's existing ground, then
+  reset. Flipping > 120° also counts as a crash, following the divergence limit in `simulate.py`.
+- **Passing a gate** is counted and shown as a practice score.
 
-### 7.4 Tampilan
+### 7.4 View
 
-- **Kerangka:** dunia sim (z atas, m) dipetakan ke three.js (y atas) dengan satu fungsi
-  `dunia_ke_three`, diuji `node --test`. Mesh STL dalam mm model dipetakan dengan transformasi yang
-  sama seperti `mass_props.assembled_meshes` (tray dicerminkan, dudukan kamera + `fc_top`).
-- **Prop:** cakram tembus pandang yang berputar menurut ω rotor (dengan efek blur saat cepat),
-  warna CCW/CW seperti README.
-- **FPV:** kamera virtual di posisi dan tilt kamera asli (`geom.json`), FOV 120° (placeholder,
-  bisa diubah).
-- **Drone hantu:** salinan tembus pandang di posisi yang sama dengan sudut estimasi firmware.
+- **Frames:** the sim world (z up, m) is mapped to three.js (y up) with one function
+  `dunia_ke_three` (world to three), tested with `node --test`. STL meshes in model mm are mapped with
+  the same transform as `mass_props.assembled_meshes` (tray mirrored, camera mount + `fc_top`).
+- **Props:** transparent discs spinning with the rotor ω (with a blur effect when fast), CCW/CW colours
+  as in the README.
+- **FPV:** a virtual camera at the real camera's position and tilt (`geom.json`), FOV 120° (placeholder,
+  changeable).
+- **Ghost drone:** a transparent copy at the same position with the firmware's estimated attitude.
 
-### 7.5 Rekam, replay, demo
+### 7.5 Record, replay, demo
 
-- **Rekaman:** frame 60 Hz (t, posisi, kuaternion, sudut estimasi, ω rotor, dorong, duty,
-  v_bus ×2, arus, angin, event, status) ke `sim/live/rekaman/<waktu>.json`. Panjang maksimum
-  5 menit per rekaman; setelah itu rekaman berhenti otomatis dengan pesan.
-- **Tombol "Ekspor replay"** di viewer memanggil endpoint server. File HTML disimpan di
-  `sim/live/rekaman/` dan juga ditawarkan untuk diunduh browser.
-- **Ekspor:** satu file `.html` berisi three.js yang di-inline, mesh yang disederhanakan (array
-  verteks), dan frame. Target ukuran < 10 MB untuk 60 s.
-  - Viewer replay memakai kode tampilan yang **sama** dengan viewer live (modul bersama), hanya
-    sumber state-nya beda.
-- **Demo:** skenario `Scenario` yang ada (dan beberapa baru) dijalankan lebih cepat dari real-time
-  lewat `SimSession`, lalu disimpan sebagai rekaman.
+- **Recording:** 60 Hz frames (t, position, quaternion, estimated attitude, rotor ω, thrust, duty,
+  v_bus ×2, current, wind, events, status) to `sim/live/rekaman/<time>.json`. Maximum length 5 minutes
+  per recording; after that the recording stops automatically with a message.
+- **The "Export replay" button** in the viewer calls a server endpoint. The HTML file is saved in
+  `sim/live/rekaman/` and also offered as a browser download.
+- **Export:** one `.html` file with three.js inlined, simplified meshes (vertex arrays), and the frames.
+  Target size < 10 MB for 60 s.
+  - The replay viewer uses the **same** display code as the live viewer (shared modules); only its state
+    source differs.
+- **Demos:** the existing `Scenario` scenarios (and a few new ones) run faster than real time through
+  `SimSession`, then are saved as recordings.
 
-### 7.6 Kejujuran tampilan
+### 7.6 Honesty of the display
 
-Banner di HUD selalu terlihat:
-- "Motor: placeholder diskalakan ×1.87 (T/W 2.0)" atau "Motor: placeholder asli, tidak bisa
-  melayang".
-- "Bantuan ketinggian: ALAT LATIHAN, bukan firmware" (kalau aktif).
-- "Sumbu IMU: asumsi datasheet".
+A HUD banner is always visible:
+- "Motor: placeholder diskalakan ×1.87 (T/W 2.0)" (placeholder scaled) or "Motor: placeholder asli,
+  tidak bisa melayang" (original placeholder, cannot hover).
+- "Bantuan ketinggian: ALAT LATIHAN, bukan firmware" (altitude assist: TRAINING AID, not firmware) when
+  on.
+- "Sumbu IMU: asumsi datasheet" (IMU axes: datasheet assumption).
 
-Rekaman dan replay ikut membawa banner ini.
+Recordings and replays carry the banner too.
 
-### 7.7 Pengujian
+### 7.7 Testing
 
-- **Python (pytest, di `sim/tests/`):**
-  - `SimSession` identik dengan `run()` lama untuk beberapa skenario (state akhir sama persis).
-  - Watchdog commander: 500 ms diratakan, 2000 ms mati, kunci thrust.
-  - Tanda kendali: stick maju/kanan/yaw kanan menghasilkan gerak yang benar.
-  - Tabrakan dengan dinding/gerbang/terbalik.
-  - Penghitung gerbang.
-  - Protokol server (`tornado.testing`): `init` terkirim, masukan diterapkan, state mengalir,
-    event diterapkan.
-  - Rekaman → ekspor menghasilkan HTML mandiri yang memuat frame dan tidak merujuk URL luar.
-  - Ritme real-time: 5 s simulasi tidak tertinggal lebih dari 5% dari jam dinding.
-- **JS (`node --test`, modul murni):** pemetaan stick (deadzone, expo), `dunia_ke_three`, dan
-  interpolasi timeline replay.
-- **Visual:** dicek dengan browser bawaan aplikasi (screenshot viewer live dan replay) sebelum
-  diserahkan.
+- **Python (pytest, in `sim/tests/`):**
+  - `SimSession` identical to the old `run()` for several scenarios (exactly the same final state).
+  - Commander watchdog: 500 ms levelled, 2000 ms off, thrust lock.
+  - Control signs: stick forward/right/yaw right gives the correct motion.
+  - Collisions with walls/gates/flipping.
+  - Gate counter.
+  - Server protocol (`tornado.testing`): `init` sent, input applied, state flowing, events applied.
+  - Recording → export gives a standalone HTML that contains the frames and references no external URL.
+  - Real-time pace: 5 s of simulation does not fall more than 5% behind the wall clock.
+- **JS (`node --test`, pure modules):** stick mapping (deadzone, expo), `dunia_ke_three`, and replay
+  timeline interpolation.
+- **Visual:** checked with the app's built-in browser (screenshots of the live viewer and the replay)
+  before hand-over.
 
-### 7.8 Susunan folder (usulan)
+### 7.8 Folder layout (proposed)
 
 ```
 sim/live/
-  server.py            tornado: HTTP + WebSocket + thread simulasi
-  sesi.py              loop real-time di atas SimSession, masukan, watchdog, dunia, rekaman
-  dunia.py             ruangan, gerbang, tabrakan, skor
-  ekspor.py            rekaman -> HTML mandiri
-  demo.py              skenario demo -> rekaman
+  server.py            tornado: HTTP + WebSocket + simulation thread
+  sesi.py              real-time loop on SimSession, input, watchdog, world, recording
+  dunia.py             room, gates, collisions, score
+  ekspor.py            recording -> standalone HTML
+  demo.py              demo scenarios -> recordings
   static/
     viewer.html, hp.html
-    js/ (scene.js, input.js, hud.js, graf.js, util.js)   modul ES
-    vendor/three/      three.js + STLLoader + OrbitControls (versi dipatok)
-  rekaman/             rekaman JSON dan HTML ekspor
-  tests_js/            tes node --test
+    js/ (scene.js, input.js, hud.js, graf.js, util.js)   ES modules
+    vendor/three/      three.js + STLLoader + OrbitControls (pinned version)
+  rekaman/             JSON recordings and exported HTML
+  tests_js/            node --test tests
 ```
 
-Cara pakai: `D:\Anaconda\python.exe sim\live\server.py`, lalu buka `http://localhost:8765` di PC atau
-`http://<IP-PC>:8765/hp` di HP.
+Usage: `D:\Anaconda\python.exe sim\live\server.py`, then open `http://localhost:8765` on the PC or
+`http://<PC-IP>:8765/hp` on the phone.
 
-## 8. Keputusan yang diambil Claude (bisa dikoreksi pengguna)
+## 8. Decisions taken by Claude (the user can correct them)
 
-- Default motor **diskalakan ke T/W 2.0** (seperti cek dinamis), dengan sakelar ke placeholder asli.
-- Bantuan ketinggian **mati secara default** (latihan harus sesuai drone asli).
-- Batas kendali: 30° dan 200°/s, thrust 0–60000.
-- Ruangan 6 × 6 × 3 m dengan 3 gerbang.
-- FOV FPV 120°.
+- Motors **scaled to T/W 2.0** by default (as in the dynamic checks), with a switch to the original
+  placeholder.
+- Altitude assist **off by default** (practice must match the real drone).
+- Control limits: 30° and 200°/s, thrust 0–60000.
+- A 6 × 6 × 3 m room with 3 gates.
+- FPV FOV 120°.
 - Port 8765.
-- three.js di-vendor lokal, bukan diambil dari CDN setiap kali.
-- Satu simulasi untuk banyak penonton.
-- Replay mandiri sebagai satu file HTML.
+- three.js vendored locally, not fetched from a CDN each time.
+- One simulation for many viewers.
+- Standalone replay as one HTML file.
 
-## 9. Diserahkan ke builder
+## 9. Left to the builder
 
-- Tata letak HUD, warna, dan gaya.
-- Posisi gerbang, dan detail ruangan (tekstur, pencahayaan).
-- Penyederhanaan mesh untuk ekspor.
-- Detail efek blur prop.
-- Struktur internal modul JS (asal fungsi murni tetap teruji).
-- Pilihan versi three.js (versi stabil yang sudah lama rilis, dipatok persis).
+- HUD layout, colours and style.
+- Gate positions and room details (textures, lighting).
+- Mesh simplification for export.
+- Details of the prop blur effect.
+- Internal structure of the JS modules (as long as the pure functions stay tested).
+- The three.js version (a stable, long-released version, pinned exactly).
 
-## 10. Lanjutan yang mungkin
+## 10. Possible follow-ups
 
-- Mendengarkan paket UDP aplikasi ESP-Drone yang asli (perlu hotspot dengan IP drone, 192.168.43.42).
-- Tampilan FPV bergaya analog.
-- Membandingkan log terbang nyata dengan replay.
+- Listening to the real ESP-Drone app's UDP packets (needs a hotspot with the drone's IP, 192.168.43.42).
+- An analog-style FPV view.
+- Comparing real flight logs with the replay.

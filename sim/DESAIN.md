@@ -1,334 +1,328 @@
-# Desain: simulasi kestabilan terbang (Python)
+# Design: flight stability simulation (Python)
 
-Status: **disetujui pengguna** (2026-11-29).
+Status: **approved by the user** (2026-11-29).
 
-## 1. Maksud dan alasan
+## 1. Purpose and reasons
 
-Pengguna ingin tahu **sebelum drone dibuat dan diterbangkan** apakah whoop 65 mm ini stabil
-dengan firmware ESP-Drone, dan di kondisi apa saja ia mulai bermasalah. Simulasi harus gratis,
-tanpa risiko merusak hardware, dan bisa diulang sesering mungkin, misalnya setiap kali berat,
-motor, atau gain PID berubah.
+The user wants to know **before the drone is built and flown** whether this 65 mm whoop is stable
+with the ESP-Drone firmware, and under which conditions it starts to struggle. The simulation must be
+free, carry no risk of damaging hardware, and be repeatable as often as needed, for example each time
+the weight, the motors or the PID gains change.
 
-Yang membuat simulasi ini berguna adalah **kesetiaan pada drone yang sebenarnya**: geometri dan
-massa dari proyek ini, dan **logika pengendali dari kode ESP-Drone itu sendiri**, bukan PID
-generik. Hasilnya harus menjawab pertanyaan konkret dalam bentuk daftar cek OK/GAGAL, seperti
-`3d/render.ps1`.
+What makes this simulation useful is **fidelity to the real drone**: geometry and mass from this
+project, and **the controller logic from the ESP-Drone code itself**, not a generic PID. The result
+must answer concrete questions as an OK/FAIL check list, like `3d/render.ps1`.
 
-## 2. Tujuan
+## 2. Goals
 
-Simulasi menjawab hal-hal berikut untuk drone ini:
+The simulation answers the following for this drone:
 
-1. **Hover dan tenaga:** throttle (duty PWM) saat melayang, rasio dorong/berat, arus, dan
-   perkiraan waktu terbang dengan baterai 1S 300 mAh, dengan dan tanpa kamera.
-2. **Titik berat:** pergeseran titik berat karena kamera (3.6 g) dan dudukannya di depan-atas,
-   ketidakseimbangan beban antar-motor, dan sisa kendali di motor yang paling berat bekerja.
-3. **Kestabilan pengendali:**
-   - Margin fase dan margin gain untuk loop rate dan loop sudut (roll, pitch, yaw), plus
-     bandwidth-nya.
-   - Respons langkah: overshoot, waktu menetap, dan osilasi.
-4. **Gangguan:** hembusan angin, benturan (lonjakan kecepatan sudut), dan satu motor 10% lebih
-   lemah, untuk setiap motor bergiliran.
-5. **Baterai:** perilaku dari 4.2 V sampai 3.5 V. Kompensasi tegangan di firmware **mati secara
-   default** (`ENABLE_THRUST_BAT_COMPENSATED` dikomentari di `motors.h`). Bandingkan hasilnya
-   dengan kompensasi dinyalakan.
-6. **Sensor dan arah:**
-   - Noise, delay, dan filter IMU sesuai firmware.
-   - **Orientasi MPU-6050 di sisi bawah PCB.** Firmware membalik gyro.x dan acc.x untuk board
-     S2-Drone. Simulasi harus menunjukkan apakah kode sumbu bawaan langsung membuat drone
-     terbalik, dan remap sumbu mana yang benar untuk U3.
-   - Konsistensi tanda di seluruh rantai: IMU → estimator → PID → mixer → arah putar prop.
-     Arah prop diambil dari README (M1/M3 CCW, M2/M4 CW).
-7. **Kepekaan:** seberapa besar kesimpulan berubah kalau parameter yang belum pasti meleset.
-   Parameternya: dorong motor ±30%, inersia ±30%, konstanta waktu motor ×0.5–×2, dan delay
-   tambahan 0–5 ms. Ditambah sapuan skala gain PID 0.5–2× untuk melihat seberapa jauh dari
-   batas tidak stabil.
-8. **Kalibrasi dari pengukuran:** kalau nanti pengguna menimbang dorongan motor (timbangan dapur,
-   duty vs gram di beberapa tegangan), satu skrip menyetel ulang parameter motor dari CSV itu.
+1. **Hover and power:** throttle (PWM duty) in hover, thrust-to-weight ratio, current, and estimated
+   flight time on a 1S 300 mAh battery, with and without the camera.
+2. **Centre of mass:** the shift of the centre of mass caused by the camera (3.6 g) and its mount at
+   the front top, the load imbalance between motors, and the control margin left on the hardest-working
+   motor.
+3. **Controller stability:**
+   - Phase margin and gain margin of the rate loop and the angle loop (roll, pitch, yaw), plus their
+     bandwidth.
+   - Step response: overshoot, settling time and oscillation.
+4. **Disturbances:** gusts, knocks (angular rate spikes), and one motor 10% weaker, for each motor in
+   turn.
+5. **Battery:** behaviour from 4.2 V down to 3.5 V. The firmware's voltage compensation is **off by
+   default** (`ENABLE_THRUST_BAT_COMPENSATED` is commented out in `motors.h`). Compare the results with
+   compensation turned on.
+6. **Sensors and directions:**
+   - IMU noise, delay and filters as in the firmware.
+   - **Orientation of the MPU-6050 on the bottom side of the PCB.** The firmware negates gyro.x and
+     acc.x for the S2-Drone board. The simulation must show whether the stock axis code flips the drone
+     at once, and which axis remap is correct for U3.
+   - Sign consistency along the whole chain: IMU → estimator → PID → mixer → prop rotation. Prop
+     directions are taken from the README (M1/M3 CCW, M2/M4 CW).
+7. **Sensitivity:** how much the conclusions change if the uncertain parameters are off. The parameters:
+   motor thrust ±30%, inertia ±30%, motor time constant ×0.5–×2, and 0–5 ms of extra delay. Plus a sweep
+   of the PID gain scale 0.5–2× to see how far the gains are from the stability limit.
+8. **Calibration from measurements:** if the user later weighs motor thrust (kitchen scale, duty vs
+   grams at several voltages), one script refits the motor parameters from that CSV.
 
-## 3. Bukan tujuan (untuk versi ini)
+## 3. Non-goals (for this version)
 
-- Menerbangkan drone secara interaktif (keyboard/gamepad) atau tampilan 3D yang indah. Grafik
-  2D sudah cukup.
-- Gambar FPV, latensi atau putus-sambung WiFi dari HP.
-- CFD atau aerodinamika duct yang rinci. Duct cukup jadi faktor dorong dengan rentang
-  ketidakpastian.
-- Position hold atau altitude hold. Board tidak punya flow sensor, barometer, atau ToF, jadi
-  drone terbang di mode sudut dengan throttle manual.
-- Estimator Kalman. Defaultnya complementary (sensfusion6, Mahony), karena tanpa deck.
-- Tuning PID otomatis. Sapuan gain menunjukkan rentang aman, tapi tidak memilih gain baru.
-- Mengompilasi kode C ESP-Drone asli. Di PC ini tidak ada compiler (lihat bagian 9).
-- Monte Carlo acak. Sapuan kepekaan per parameter dulu.
+- Flying the drone interactively (keyboard/gamepad) or a pretty 3D view. 2D plots are enough.
+- FPV images, latency or WiFi dropouts from the phone.
+- CFD or detailed duct aerodynamics. The duct is a thrust factor with an uncertainty range.
+- Position hold or altitude hold. The board has no flow sensor, barometer or ToF, so the drone flies in
+  angle mode with manual throttle.
+- A Kalman estimator. The default is the complementary one (sensfusion6, Mahony), since there is no deck.
+- Automatic PID tuning. The gain sweep shows the safe range but does not pick new gains.
+- Compiling the original ESP-Drone C code. There is no compiler on this PC (see section 9).
+- Random Monte Carlo. Per-parameter sensitivity sweeps first.
 
-## 4. Anti-tujuan (gagal walaupun "jalan")
+## 4. Anti-goals (failures even if it "runs")
 
-- **Memakai PID generik** atau gain karangan, bukan logika dan gain ESP-Drone. Hasilnya
-  menyesatkan untuk drone yang sebenarnya.
-- **Menyembunyikan ketidakpastian.** Laporan "OK" yang bertumpu pada angka dorong perkiraan
-  tanpa diberi tanda. Setiap laporan wajib mencantumkan parameter mana yang masih placeholder.
-- **Mengubah file desain** (`drone_fc.kicad_pcb`, `3d/*.scad`, STL). Simulasi hanya membaca.
-- Simulasi yang terlalu lambat untuk diulang. Target: seluruh cek < 5 menit di PC ini.
+- **Using a generic PID** or made-up gains instead of ESP-Drone's logic and gains. The results would
+  mislead for the real drone.
+- **Hiding uncertainty.** An "OK" report resting on estimated thrust numbers without saying so. Every
+  report must list which parameters are still placeholders.
+- **Changing design files** (`drone_fc.kicad_pcb`, `3d/*.scad`, STL). The simulation only reads.
+- A simulation too slow to repeat. Target: all checks < 5 minutes on this PC.
 
-## 5. Batasan
+## 5. Constraints
 
-- Windows 11. **Anaconda Python 3.11 di `D:\Anaconda\python.exe`** (sudah ada numpy, scipy,
-  matplotlib). Tambahan satu paket: `pip install control` (python-control, pure Python).
-  Python KiCad (`D:\KiCad\bin\python.exe`) hanya dipakai untuk mengekspor data PCB, karena tidak
-  punya matplotlib.
-- Tidak ada MATLAB, WSL/Linux, atau compiler C.
-- Bahasa dokumen, komentar, dan laporan: Indonesia.
-- **Sumber firmware dikunci ke commit ESP-Drone `9d5a4f85199ea056f40472b2248e10dcb6988b5c`**
+- Windows 11. **Anaconda Python 3.11 at `D:\Anaconda\python.exe`** (numpy, scipy and matplotlib are
+  there). One extra package: `pip install control` (python-control, pure Python). KiCad's Python
+  (`D:\KiCad\bin\python.exe`) is only used to export PCB data, because it has no matplotlib.
+- No MATLAB, WSL/Linux or C compiler.
+- Language of documents, comments and reports: Indonesian (at the time; the repository's documents
+  are now in English).
+- **The firmware source is pinned to ESP-Drone commit `9d5a4f85199ea056f40472b2248e10dcb6988b5c`**
   (master, 2026-10-26).
-  - 13 file sumber yang relevan (±128 KB) sudah dibaca di scratchpad. Kalau desain ini disetujui,
-    file-file itu disalin ke `sim/ref/esp-drone/` sebagai acuan baca-saja.
-  - Ditambah beberapa file yang dibutuhkan untuk terjemahan, diunduh dari commit yang sama
-    (raw.githubusercontent.com, total < 300 KB): `stabilizer_types.h` (laju loop),
-    `filter.c/.h` (lpf2p), `sensfusion6.h`, `estimator_complementary.c` (cara estimator memakai
-    sensfusion6 dan tanda sudutnya), `crtp_commander_rpyt.c` (cara perintah aplikasi HP diubah
-    jadi setpoint, termasuk tanda yaw), dan `attitude_controller.h`. Kalau terjemahan butuh file
-    lain, ambil dari commit yang sama dan catat di `sim/ref/esp-drone/SUMBER.md`.
-  - Clone penuh (±47 MB) baru diperlukan nanti untuk pekerjaan firmware (TODO 10).
+  - The 13 relevant source files (±128 KB) were read in the scratchpad. Once this design is approved,
+    they are copied to `sim/ref/esp-drone/` as read-only references.
+  - Plus a few files needed for the translation, downloaded from the same commit
+    (raw.githubusercontent.com, < 300 KB in total): `stabilizer_types.h` (loop rates),
+    `filter.c/.h` (lpf2p), `sensfusion6.h`, `estimator_complementary.c` (how the estimator uses
+    sensfusion6 and its angle signs), `crtp_commander_rpyt.c` (how phone app commands become
+    setpoints, including the yaw sign), and `attitude_controller.h`. If the translation needs other
+    files, take them from the same commit and record them in `sim/ref/esp-drone/SUMBER.md`.
+  - A full clone (±47 MB) is only needed later, for the firmware work (TODO 10).
 
-## 6. Pendekatan yang dipertimbangkan
+## 6. Approaches considered
 
-| | Pendekatan | Kelebihan | Kekurangan |
+| | Approach | Pros | Cons |
 |---|---|---|---|
-| **A (dipilih)** | Simulator Python khusus drone ini, dengan pengendali ESP-Drone diterjemahkan baris per baris | Jalan di Anaconda yang sudah ada; gain dan logikanya dari firmware yang akan dipakai; motor brushed + baterai dimodelkan dari tegangan; mudah dijadikan daftar cek | Aerodinamika disederhanakan; terjemahan bisa meleset dari C (dimitigasi dengan uji per modul dan acuan baris) |
-| B | gym-pybullet-drones (model Crazyflie, parameter diganti) | Sudah jadi, ada 3D, ground effect, downwash | Pengendali tiruan Python versi lain; motor berbasis RPM, bukan PWM/tegangan; PyBullet di Windows perlu conda-forge |
-| C | CrazySim (firmware Crazyflie asli SITL + Gazebo) | Kode C sungguhan | Perlu WSL2 + Ubuntu + Gazebo (beberapa GB); kodenya Crazyflie, bukan fork ESP-Drone |
-| — | PX4/ArduPilot + Gazebo | Ekosistem besar | Menguji firmware lain; PX4 tidak jalan di ESP32, port ArduPilot ESP32 masih eksperimental; perlu Linux |
-| — | MATLAB Simscape | Alat analisis kontrol yang kuat | Berbayar dan tidak terpasang; pengendali harus dibangun ulang di Simulink |
+| **A (chosen)** | A Python simulator for this drone, with the ESP-Drone controller translated line by line | Runs on the Anaconda already installed; gains and logic from the firmware that will be used; brushed motors + battery modelled from voltage; easy to turn into a check list | Simplified aerodynamics; the translation can drift from the C (mitigated by per-module tests and line references) |
+| B | gym-pybullet-drones (Crazyflie model, parameters replaced) | Ready-made, has 3D, ground effect, downwash | A different Python imitation of the controller; RPM-based motors, not PWM/voltage; PyBullet on Windows needs conda-forge |
+| C | CrazySim (original Crazyflie firmware SITL + Gazebo) | Real C code | Needs WSL2 + Ubuntu + Gazebo (several GB); the code is Crazyflie, not the ESP-Drone fork |
+| — | PX4/ArduPilot + Gazebo | Big ecosystem | Tests other firmware; PX4 does not run on the ESP32, the ArduPilot ESP32 port is still experimental; needs Linux |
+| — | MATLAB Simscape | Strong control-analysis tools | Paid and not installed; the controller would have to be rebuilt in Simulink |
 
-**Dipilih pengguna: A** (2026-11-29).
+**Chosen by the user: A** (2026-11-29).
 
-## 7. Yang sudah diketahui dari sumber ESP-Drone (commit di atas)
+## 7. What is known from the ESP-Drone source (commit above)
 
-Target build: `CONFIG_TARGET_ESP32_S2_DRONE_V1_2` (config.h mengizinkan ESP32-S3).
+Build target: `CONFIG_TARGET_ESP32_S2_DRONE_V1_2` (config.h allows the ESP32-S3).
 
-- **Gain PID untuk target ini** (`pid.h`):
+- **PID gains for this target** (`pid.h`):
 
-  | Loop | Kp | Ki | Kd | Batas integral |
+  | Loop | Kp | Ki | Kd | Integral limit |
   |---|---|---|---|---|
   | Roll/pitch rate | 190 | 440 | 2.6 | 33.3 |
   | Yaw rate | 120 | 16.7 | 0 | 166.7 |
-  | Roll/pitch sudut | 5.3 | 2.5 | 0 | 20 |
-  | Yaw sudut | 6.0 | 1.0 | 0.35 | 360 |
+  | Roll/pitch angle | 5.3 | 2.5 | 0 | 20 |
+  | Yaw angle | 6.0 | 1.0 | 0.35 | 360 |
 
-- **Struktur loop:**
-  - Pengendali kaskade (`controller_pid.c`): loop sudut menghasilkan rate yang diinginkan, lalu
-    loop rate menghasilkan perintah roll/pitch/yaw.
-  - Loop rate memakai `gyro.x, -gyro.y, gyro.z`, jadi tanda pitch dibalik.
-  - Thrust dibagi kompensasi kemiringan.
-  - Laju loop dari `RATE_MAIN_LOOP`, `ATTITUDE_RATE`, dan `POSITION_RATE`. Definisinya ada di
-    `stabilizer_types.h`; builder ambil nilainya dari sana (kemungkinan 1000/500/100 Hz).
+- **Loop structure:**
+  - Cascaded controller (`controller_pid.c`): the angle loop produces the desired rate, then the rate
+    loop produces the roll/pitch/yaw commands.
+  - The rate loop uses `gyro.x, -gyro.y, gyro.z`, so the pitch sign is flipped.
+  - Thrust is divided by a tilt compensation.
+  - Loop rates come from `RATE_MAIN_LOOP`, `ATTITUDE_RATE` and `POSITION_RATE`. Their definitions are
+    in `stabilizer_types.h`; the builder takes the values from there (probably 1000/500/100 Hz).
 - **Mixer** (`power_distribution_stock.c`, `QUAD_FORMATION_X`): `r = roll/2`, `p = pitch/2`.
   - m1 = T − r + p + y
   - m2 = T − r − p − y
   - m3 = T + r − p + y
   - m4 = T + r + p − y
 
-  Hasilnya di-clamp ke uint16, dengan idle thrust 0.
-- **Motor** (`motors.c/.h`):
-  - PWM LEDC 8 bit pada 15 kHz. Duty sebanding dengan perintah 16 bit, lalu dipotong ke 8 bit.
-  - Kalau kompensasi baterai aktif, perintah ditafsirkan sebagai gram (65536 ↔ 40 g), dikonversi
-    ke volt dengan kurva `-0.0006239·t² + 0.088·t` (kurva motor Crazyflie), lalu dibagi
-    tegangan baterai.
-- **Sensor** (`sensors_mpu6050_hm5883L_ms5611.c`):
-  - Gyro ±2000 °/s dan akselerometer ±16 g.
-  - DLPF MPU-6050 42 Hz untuk target ini.
-  - Filter `lpf2p` di 1000 Hz: gyro 80 Hz, akselerometer 30 Hz.
-  - Bias gyro dari 1024 sampel saat diam.
-  - **gyro.x dan acc.x dinegasikan** untuk semua target selain ESPlane V1.
+  The results are clamped to uint16, with an idle thrust of 0.
+- **Motors** (`motors.c/.h`):
+  - 8-bit LEDC PWM at 15 kHz. The duty is proportional to the 16-bit command, then truncated to 8 bits.
+  - With battery compensation on, the command is read as grams (65536 ↔ 40 g), converted to volts with
+    the curve `-0.0006239·t² + 0.088·t` (the Crazyflie motor curve), then divided by the battery voltage.
+- **Sensors** (`sensors_mpu6050_hm5883L_ms5611.c`):
+  - Gyro ±2000 °/s and accelerometer ±16 g.
+  - MPU-6050 DLPF 42 Hz for this target.
+  - `lpf2p` filters at 1000 Hz: gyro 80 Hz, accelerometer 30 Hz.
+  - Gyro bias from 1024 samples at rest.
+  - **gyro.x and acc.x are negated** for every target except ESPlane V1.
 - **Estimator:** `sensfusion6.c` Mahony, twoKp = 0.8, twoKi = 0.002.
 
-## 8. Desain
+## 8. Design
 
-### 8.1 Bentuk keluaran
+### 8.1 Output
 
-Satu perintah menjalankan semua cek:
+One command runs every check:
 
 ```
-D:\Anaconda\python.exe sim\run_checks.py            # semua cek
-D:\Anaconda\python.exe sim\run_checks.py hover gust # sebagian
+D:\Anaconda\python.exe sim\run_checks.py            # all checks
+D:\Anaconda\python.exe sim\run_checks.py hover gust # a subset
 ```
 
-Keluarannya:
-- Ringkasan di konsol: satu baris per cek dengan status OK/GAGAL/INFO dan angka utamanya.
-- `sim/hasil/laporan.md`: tabel cek, ambang batas, angka, dan grafik PNG di `sim/hasil/`.
-- Bagian "Parameter belum pasti" di laporan, yaitu daftar parameter placeholder beserta
-  sumbernya.
+Output:
+- A console summary: one line per check with status OK/GAGAL (fail)/INFO and its main number.
+- `sim/hasil/laporan.md`: table of checks, thresholds, numbers, and PNG plots in `sim/hasil/`.
+- A "Parameter belum pasti" (uncertain parameters) section in the report, listing the placeholder
+  parameters with their sources.
 
-### 8.2 Model fisika
+### 8.2 Physics model
 
-- **Benda kaku 6 derajat kebebasan** dengan kuaternion. Massa, titik berat, dan tensor inersia
-  dihitung dari:
-  - STL `3d/stl/frame.stl`, `tray.stl`, dan `cam_mount.stl`, diskalakan ke berat yang tercatat
+- **6-degree-of-freedom rigid body** with quaternions. Mass, centre of mass and inertia tensor are
+  computed from:
+  - The STLs `3d/stl/frame.stl`, `tray.stl` and `cam_mount.stl`, scaled to the recorded weights
     (5.7 / 1.2 / 0.9 g).
-  - Massa tergumpal untuk FC, U1, motor, prop, baterai (kotak 12×45×7 di posisi tray), kamera
-    (kotak di posisi dari `drone.scad`), dan kabel.
+  - Lumped masses for the FC, U1, motors, props, battery (a 12×45×7 box at the tray position), camera
+    (a box at the position from `drone.scad`), and wires.
 
-  Posisi diambil dari `drone.scad` dan `pcb_data.scad`. Massa yang belum ditimbang diberi
-  rentang.
-  - **Cek dulu apakah STL di `3d/stl/` diekspor di posisi rakit atau posisi cetak.** Bandingkan
-    bounding box-nya dengan `drone.scad`. Kalau posisi cetak, ekspor STL posisi rakit lewat
-    OpenSCAD (`D:\OpenSCAD\openscad.com`) dari **salinan** `drone.scad` ke `sim/data/`. File di
-    `3d/` tidak diubah.
-- **Konfigurasi default = drone lengkap dengan kamera dan dudukannya**, yaitu yang akan dirakit.
-  `check_massa` dan `check_hover` juga dijalankan tanpa kamera sebagai pembanding.
-- **Motor brushed per motor:**
-  - Duty × V_baterai → V_motor.
-  - Arus: `i = (V − Ke·ω)/R`, dengan tambahan Rds_on AO3400A dan kabel.
-  - `J·dω/dt = Kt·i − kq·ω² − gesekan`.
-  - Dorong: `T = kt·ω² · faktor_duct`.
-  - Reaksi torsi yaw dari `kq·ω²` dan `J·dω/dt`.
-- **Baterai 1S:** OCV(SoC) LiPo + hambatan dalam, dan SoC berkurang menurut arus total.
-  Tegangannya turun saat motor menarik arus besar.
-- **Aerodinamika sederhana:**
-  - Drag rotor linear terhadap kecepatan.
-  - Drag badan kuadratik.
-  - Ground effect Cheeseman–Bennett untuk lepas landas.
-- **Angin:** konstan, hembusan 1−cos, dan turbulensi acak terfilter.
-- **Kerangka acuan:**
-  - Badan simulasi = konvensi Crazyflie (x depan, y kiri, z atas), karena itu yang dipakai
-    firmware.
-  - Model 3D: X kanan, Y depan, Z atas.
-  - PCB KiCad: x kanan, y ke bawah gambar = ke belakang drone, pusat (100, 100).
+  Positions come from `drone.scad` and `pcb_data.scad`. Masses not yet weighed get a range.
+  - **First check whether the STLs in `3d/stl/` are exported in assembly or print position.** Compare
+    their bounding boxes with `drone.scad`. If they are in print position, export assembly-position STLs
+    through OpenSCAD (`D:\OpenSCAD\openscad.com`) from a **copy** of `drone.scad` into `sim/data/`. The
+    files in `3d/` are not changed.
+- **Default configuration = the full drone with the camera and its mount**, i.e. what will be built.
+  `check_massa` and `check_hover` also run without the camera for comparison.
+- **Brushed motor, per motor:**
+  - Duty × V_battery → V_motor.
+  - Current: `i = (V − Ke·ω)/R`, plus the Rds_on of the AO3400A and the wires.
+  - `J·dω/dt = Kt·i − kq·ω² − friction`.
+  - Thrust: `T = kt·ω² · duct_factor`.
+  - Yaw torque reaction from `kq·ω²` and `J·dω/dt`.
+- **1S battery:** LiPo OCV(SoC) + internal resistance, with SoC falling according to the total current.
+  The voltage sags when the motors draw large currents.
+- **Simple aerodynamics:**
+  - Rotor drag linear in speed.
+  - Quadratic body drag.
+  - Cheeseman–Bennett ground effect for take-off.
+- **Wind:** constant, 1−cos gusts, and filtered random turbulence.
+- **Reference frames:**
+  - Simulation body = the Crazyflie convention (x front, y left, z up), because that is what the
+    firmware uses.
+  - 3D model: X right, Y front, Z up.
+  - KiCad PCB: x right, y down the drawing = toward the rear of the drone, centre (100, 100).
 
-  Konversi antar-kerangka ditulis eksplisit dan diuji.
-- **Urutan motor:** M1 depan-kanan (J2), M2 belakang-kanan (J3), M3 belakang-kiri (J4),
-  M4 depan-kiri (J5). Arah putar sesuai README.
+  Conversions between frames are written out explicitly and tested.
+- **Motor order:** M1 front-right (J2), M2 rear-right (J3), M3 rear-left (J4), M4 front-left (J5).
+  Rotation directions as in the README.
 
-### 8.3 Model sensor
+### 8.3 Sensor model
 
-- MPU-6050 di posisi dan orientasi U3 yang sebenarnya, yaitu sisi bawah dengan rotasinya.
-  Datanya diekspor dari PCB oleh skrip kecil dengan Python KiCad ke `sim/data/pcb_imu.json`.
-- Keluarannya pembacaan **mentah dalam kerangka chip**, termasuk percepatan akibat jarak U3 dari
-  titik berat.
-- Noise density dan bias dari datasheet, kuantisasi sesuai rentang, DLPF 42 Hz beserta delay-nya.
-- Getaran motor opsional: sinus di frekuensi putaran rotor dengan amplitudo parameter, karena
-  besar aslinya belum diketahui.
+- MPU-6050 at U3's real position and orientation, i.e. the bottom side with its rotation. The data is
+  exported from the PCB by a small script with KiCad's Python into `sim/data/pcb_imu.json`.
+- Its output is the **raw reading in the chip frame**, including the acceleration caused by U3's
+  distance from the centre of mass.
+- Noise density and bias from the datasheet, quantisation by range, the 42 Hz DLPF with its delay.
+- Optional motor vibration: a sine at the rotor frequency with a parameter amplitude, because its real
+  size is not known yet.
 
-### 8.4 Terjemahan firmware (`sim/firmware/`)
+### 8.4 Firmware translation (`sim/firmware/`)
 
-- Satu file Python per file C:
+- One Python file per C file:
   - `pid.c`
   - `attitude_pid_controller.c`
   - `controller_pid.c`
   - `power_distribution_stock.c`
-  - `motors.c` (bagian ratio dan PWM)
-  - `sensfusion6.c` dan `estimator_complementary.c`
-  - pemrosesan sensor dari `sensors_mpu6050...c` (bias, remap sumbu, lpf2p)
+  - `motors.c` (the ratio and PWM part)
+  - `sensfusion6.c` and `estimator_complementary.c`
+  - sensor processing from `sensors_mpu6050...c` (bias, axis remap, lpf2p)
   - `filter.c` (lpf2p)
-  - `crtp_commander_rpyt.c` (bagian konversi perintah ke setpoint mode sudut)
-- Setiap fungsi diberi rujukan file dan nomor baris di commit yang dikunci.
-- **Gain dan konstanta dibaca dari `sim/ref/esp-drone/*.h`** oleh parser `#define` kecil, bukan
-  disalin. Parser gagal keras kalau ada nama yang tidak ditemukan. Dengan begitu, kalau nanti
-  gain di firmware diubah, cukup ganti file acuannya.
-- Remap sumbu IMU adalah parameter. "Bawaan firmware" menjadi salah satu pilihan yang diuji.
-- Dijalankan pada laju loop firmware, dengan penjadwalan `RATE_DO_EXECUTE` yang sama.
-- **Pilot uji:** skrip setpoint (roll/pitch/yaw-rate/thrust) seperti perintah dari aplikasi HP.
-  Untuk cek yang butuh melayang, ada "pembantu ketinggian" sederhana yang berperan sebagai jempol
-  pilot. Pembantu ini diberi label jelas sebagai bagian alat uji, bukan firmware.
+  - `crtp_commander_rpyt.c` (the part that converts commands into angle-mode setpoints)
+- Each function carries a reference to the file and line numbers at the pinned commit.
+- **Gains and constants are read from `sim/ref/esp-drone/*.h`** by a small `#define` parser, not
+  copied. The parser fails hard if a name is not found. That way, if the firmware gains change later,
+  only the reference file needs replacing.
+- The IMU axis remap is a parameter. "Firmware default" is one of the options tested.
+- Run at the firmware's loop rates, with the same `RATE_DO_EXECUTE` scheduling.
+- **Test pilot:** a setpoint script (roll/pitch/yaw-rate/thrust) like commands from the phone app. For
+  checks that need hovering, a simple "altitude helper" plays the pilot's thumb. The helper is clearly
+  labelled as part of the test rig, not the firmware.
 
-### 8.5 Analisis linear (`sim/linear.py`)
+### 8.5 Linear analysis (`sim/linear.py`)
 
-- Linearisasi numerik model lengkap (fisika + firmware + filter, waktu diskrit pada laju loop)
-  di titik hover.
-- Loop diputus di masukan mixer per sumbu, lalu dihitung margin gain, margin fase, frekuensi
-  crossover, dan Bode. Dikerjakan dengan python-control dalam waktu diskrit, sehingga delay
-  sampling ikut terhitung.
-- Hasil dicocokkan dengan simulasi waktu: respons langkah kecil harus sesuai dengan prediksi
-  linear.
+- Numerical linearisation of the full model (physics + firmware + filters, discrete time at the loop
+  rate) at the hover point.
+- The loop is broken at the mixer input per axis, then gain margin, phase margin, crossover frequency
+  and Bode plots are computed. Done with python-control in discrete time, so the sampling delay is
+  included.
+- Results are matched against the time simulation: a small step response must agree with the linear
+  prediction.
 
-### 8.6 Daftar cek dan ambang awal
+### 8.6 Check list and initial thresholds
 
-Ambang di bawah adalah **usulan Claude**, bisa diubah di satu file konfigurasi.
+The thresholds below are **proposed by Claude** and can be changed in one configuration file.
 
-| Cek | Yang diuji | Ambang lulus |
+| Check | What it tests | Pass threshold |
 |---|---|---|
-| `check_massa` | Massa total, titik berat, inersia | INFO; titik berat dicetak relatif ke pusat motor |
-| `check_hover` | Duty hover, dorong/berat, arus, waktu terbang | Duty hover ≤ 60% di 3.7 V; dorong/berat ≥ 2.0 di 3.7 V dan ≥ 1.6 di 3.5 V |
-| `check_beban_motor` | Selisih beban motor karena titik berat | Motor terberat ≤ 10% di atas rata-rata |
-| `check_arah` | Tanda di seluruh rantai: gangguan + di tiap sumbu dikoreksi. Arah putar prop yang **dibutuhkan** mixer yaw dibandingkan dengan arah di README/`drone.scad` (README sendiri minta dicocokkan dengan dokumentasi ESP-Drone) | Semua sumbu terkoreksi. Kalau arah prop README tidak cocok dengan mixer: GAGAL, dan laporan menyebut arah yang benar per motor |
-| `check_imu_orientasi` | Remap sumbu bawaan firmware vs remap yang benar untuk U3 di sisi bawah | Remap benar lulus; hasil remap bawaan dilaporkan, dan perubahan kode yang perlu ditulis |
-| `check_margin` | Margin loop rate dan sudut, untuk roll, pitch, dan yaw | Margin fase ≥ 45°, margin gain ≥ 6 dB |
-| `check_langkah` | Langkah sudut 20° (roll/pitch), yaw rate 180 °/s | Overshoot ≤ 20%, menetap 2% ≤ 0.5 s, saturasi motor ≤ 50 ms |
-| `check_hembusan` | Hembusan 3 m/s 1−cos selama 0.5 s, dari depan dan samping | Kemiringan maks ≤ 30°, pulih ≤ 1 s |
-| `check_benturan` | Lonjakan kecepatan sudut 500 °/s di roll dan pitch | Pulih ≤ 0.5 s tanpa terbalik |
-| `check_motor_lemah` | Tiap motor bergiliran 10% lebih lemah | Tetap stabil, galat sudut tunak ≤ 2°, yaw tertahan |
-| `check_baterai` | Sapuan 4.2 → 3.5 V, kompensasi mati vs nyala | Stabil di seluruh rentang; margin per tegangan dilaporkan |
-| `check_kepekaan` | Dorong, inersia, konstanta waktu motor, delay | INFO: tabel margin; tandai kombinasi yang gagal |
-| `check_sapuan_gain` | Skala gain PID 0.5–2× | INFO: batas stabil dan jaraknya dari gain default |
-| `check_getaran` (opsional) | Getaran motor → noise perintah motor | INFO |
-| `check_lepas_landas` (opsional) | Ground effect saat lepas landas | INFO |
+| `check_massa` (mass) | Total mass, centre of mass, inertia | INFO; centre of mass printed relative to the motor centre |
+| `check_hover` | Hover duty, thrust/weight, current, flight time | Hover duty ≤ 60% at 3.7 V; thrust/weight ≥ 2.0 at 3.7 V and ≥ 1.6 at 3.5 V |
+| `check_beban_motor` (motor load) | Motor load imbalance from the centre of mass | Heaviest motor ≤ 10% above the average |
+| `check_arah` (directions) | Signs along the whole chain: a + disturbance on each axis is corrected. The prop rotation the yaw mixer **needs** is compared with the direction in the README/`drone.scad` (the README itself asks for it to be checked against the ESP-Drone documentation) | All axes corrected. If the README prop direction does not match the mixer: FAIL, and the report names the correct direction per motor |
+| `check_imu_orientasi` (IMU orientation) | Firmware default axis remap vs the correct remap for U3 on the bottom side | The correct remap passes; the result of the default remap is reported, and the code change needed is written out |
+| `check_margin` | Rate and angle loop margins, for roll, pitch and yaw | Phase margin ≥ 45°, gain margin ≥ 6 dB |
+| `check_langkah` (step) | 20° angle step (roll/pitch), 180 °/s yaw rate | Overshoot ≤ 20%, 2% settling ≤ 0.5 s, motor saturation ≤ 50 ms |
+| `check_hembusan` (gust) | 3 m/s 1−cos gust over 0.5 s, from the front and the side | Max tilt ≤ 30°, recovery ≤ 1 s |
+| `check_benturan` (knock) | 500 °/s angular rate spike on roll and pitch | Recovery ≤ 0.5 s without flipping |
+| `check_motor_lemah` (weak motor) | Each motor in turn 10% weaker | Stays stable, steady-state angle error ≤ 2°, yaw held |
+| `check_baterai` (battery) | Sweep 4.2 → 3.5 V, compensation off vs on | Stable over the whole range; margin per voltage reported |
+| `check_kepekaan` (sensitivity) | Thrust, inertia, motor time constant, delay | INFO: margin table; flag the combinations that fail |
+| `check_sapuan_gain` (gain sweep) | PID gain scale 0.5–2× | INFO: stability limit and its distance from the default gains |
+| `check_getaran` (vibration, optional) | Motor vibration → motor command noise | INFO |
+| `check_lepas_landas` (take-off, optional) | Ground effect during take-off | INFO |
 
-### 8.7 Kalibrasi motor (`sim/fit_motor.py`)
+### 8.7 Motor calibration (`sim/fit_motor.py`)
 
-- Masukan: CSV hasil timbangan pengguna dengan kolom `tegangan, duty, gram` (dan `arus` kalau
-  ada).
-- Skrip menyetel R, Ke/Kt, kt, dan kq, lalu menulis `sim/data/motor_fit.json`.
-- `run_checks.py` memakai file itu kalau ada. Laporan menyebut apakah parameter motor berasal dari
-  pengukuran atau masih placeholder.
-- Cara mengukurnya ditulis singkat di laporan: motor + prop dipasang terbalik di atas timbangan,
-  lalu duty dinaikkan bertahap.
+- Input: a CSV of the user's scale measurements with columns `tegangan, duty, gram` (voltage, duty,
+  grams) and `arus` (current) if available.
+- The script fits R, Ke/Kt, kt and kq, then writes `sim/data/motor_fit.json`.
+- `run_checks.py` uses that file if it exists. The report says whether the motor parameters come from
+  measurements or are still placeholders.
+- How to measure is written briefly in the report: motor + prop mounted upside down on a scale, then the
+  duty raised step by step.
 
-### 8.8 Susunan folder (usulan)
+### 8.8 Folder layout (proposed)
 
 ```
 sim/
-  DESAIN.md            dokumen ini
-  run_checks.py        menjalankan cek, menulis laporan
-  params.py            parameter fisik: nilai, rentang, sumber, status (ukur/datasheet/placeholder)
-  config_cek.py        ambang cek
-  mass_props.py        massa, titik berat, inersia dari STL + massa tergumpal
-  physics.py           benda kaku, motor, baterai, aero, angin
-  sensors.py           model MPU-6050
-  firmware/            terjemahan ESP-Drone + parser #define
-  linear.py            linearisasi dan margin
-  checks.py            definisi cek
-  fit_motor.py         kalibrasi motor dari CSV
-  export_pcb.py        (Python KiCad) posisi/orientasi U3, U1, J2-J5 ke data/pcb_imu.json
-  ref/esp-drone/       13 file C/H acuan, commit 9d5a4f8 (baca saja)
-  data/                JSON hasil ekspor dan kalibrasi
-  hasil/               laporan.md dan grafik PNG
-  tests/               uji unit (konversi kerangka, modul firmware, fisika dasar)
+  DESAIN.md            this document
+  run_checks.py        runs the checks, writes the report
+  params.py            physical parameters: value, range, source, status (ukur/datasheet/placeholder)
+  config_cek.py        check thresholds
+  mass_props.py        mass, centre of mass, inertia from STL + lumped masses
+  physics.py           rigid body, motors, battery, aero, wind
+  sensors.py           MPU-6050 model
+  firmware/            ESP-Drone translation + #define parser
+  linear.py            linearisation and margins
+  checks.py            check definitions
+  fit_motor.py         motor calibration from CSV
+  export_pcb.py        (KiCad Python) position/orientation of U3, U1, J2-J5 to data/pcb_imu.json
+  ref/esp-drone/       13 C/H reference files, commit 9d5a4f8 (read only)
+  data/                exported and calibration JSON
+  hasil/               laporan.md (report) and PNG plots
+  tests/               unit tests (frame conversions, firmware modules, basic physics)
 ```
 
-### 8.9 Parameter awal (placeholder, semuanya diberi rentang)
+### 8.9 Initial parameters (placeholders, all with a range)
 
-| Parameter | Nilai awal | Keterangan |
+| Parameter | Initial value | Notes |
 |---|---|---|
-| Massa total | ±30–35 g | Dihitung `mass_props.py` dari rincian; kamera termasuk |
-| Motor | coreless 7×16 mm (0716) | CLAUDE.md menyebut 0702/0802, model 3D 0716/0720. Placeholder sampai motornya dipastikan |
-| Dorong maks per motor | Diturunkan dari data motor/prop perkiraan, dengan rentang ±30% | Angka paling menentukan; diganti hasil `fit_motor.py` |
-| Baterai | 1S 300 mAh, hambatan dalam ~0.15 Ω (rentang 0.08–0.3) | Placeholder |
-| Faktor duct | 1.0 (rentang 0.9–1.2) | Placeholder |
-| Noise IMU | Dari datasheet MPU-6050 | Datasheet |
+| Total mass | ±30–35 g | Computed by `mass_props.py` from the breakdown; camera included |
+| Motor | 7×16 mm coreless (0716) | CLAUDE.md says 0702/0802, the 3D model 0716/0720. Placeholder until the motor is confirmed |
+| Max thrust per motor | Derived from estimated motor/prop data, with a ±30% range | The most decisive number; replaced by the `fit_motor.py` result |
+| Battery | 1S 300 mAh, internal resistance ~0.15 Ω (range 0.08–0.3) | Placeholder |
+| Duct factor | 1.0 (range 0.9–1.2) | Placeholder |
+| IMU noise | From the MPU-6050 datasheet | Datasheet |
 
-## 9. Keputusan yang diambil Claude (bisa dikoreksi pengguna)
+## 9. Decisions taken by Claude (the user can correct them)
 
-- Lokasi proyek `sim/` dan susunan foldernya.
-- Python Anaconda sebagai interpreter, ditambah `python-control`.
-- Ambang lulus di bagian 8.6.
-- Konfigurasi default dengan kamera.
-- Gain dibaca dari header firmware, bukan disalin.
-- Hanya file sumber yang diperlukan yang diunduh (bukan clone penuh).
-- Tidak ada tuning otomatis, mode terbang interaktif, atau tampilan 3D di versi ini.
-- Motor placeholder 0716 sampai motor sebenarnya dipastikan.
+- The location of the `sim/` project and its folder layout.
+- Anaconda Python as the interpreter, plus `python-control`.
+- The pass thresholds in section 8.6.
+- The default configuration with the camera.
+- Gains read from the firmware headers, not copied.
+- Only the needed source files downloaded (not a full clone).
+- No automatic tuning, interactive flight mode or 3D view in this version.
+- Placeholder 0716 motor until the real motor is confirmed.
 
-## 10. Diserahkan ke builder
+## 10. Left to the builder
 
-- Metode integrasi (misalnya RK4 dengan sub-langkah di dalam satu tik 1 kHz) dan struktur kode
-  internal.
-- Bentuk persis turbulensi dan hembusan, selama sesuai bagian 8.6.
-- Cara linearisasi numerik, asalkan diverifikasi terhadap simulasi waktu.
-- Gaya grafik dan tata letak laporan.
-- Kerangka uji (pytest atau unittest).
-- Nilai rinci placeholder, asal setiap angka diberi sumber dan rentang di `params.py`.
+- The integration method (for example RK4 with sub-steps inside one 1 kHz tick) and the internal code
+  structure.
+- The exact shape of turbulence and gusts, as long as it fits section 8.6.
+- How the numerical linearisation is done, as long as it is verified against the time simulation.
+- Plot style and report layout.
+- The test framework (pytest or unittest).
+- Detailed placeholder values, as long as every number has a source and a range in `params.py`.
 
-## 11. Lanjutan yang mungkin (di luar versi ini)
+## 11. Possible follow-ups (outside this version)
 
-- Memasang compiler (misalnya MinGW lewat conda) lalu mengompilasi file C ESP-Drone asli sebagai
-  DLL, untuk mencocokkan terjemahan Python dengan C.
-- Monte Carlo, latensi WiFi, dan tampilan 3D.
-- Setelah drone jadi: membandingkan log terbang nyata (ESP-Drone bisa mengirim log) dengan
-  simulasi.
+- Install a compiler (for example MinGW through conda) and compile the original ESP-Drone C files as a
+  DLL, to match the Python translation against the C.
+- Monte Carlo, WiFi latency and a 3D view.
+- Once the drone is built: compare real flight logs (ESP-Drone can send logs) with the simulation.

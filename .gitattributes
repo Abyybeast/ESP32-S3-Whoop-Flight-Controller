@@ -1,4 +1,4 @@
-# Simpan semua file byte demi byte (tanpa konversi LF/CRLF).
-# sim/ mengecek sha256 file .scad dan .kicad_pcb, jadi konversi akhir baris
-# saat clone di Windows akan membuat cache geometri dianggap basi.
+# Store every file byte for byte (no LF/CRLF conversion).
+# sim/ checks the sha256 of the .scad and .kicad_pcb files, so converting line
+# endings on a Windows clone would make the geometry cache look stale.
 * -text
